@@ -15,7 +15,7 @@ from app.integrity.verification import (
     EvidenceNotFoundError,
     _resolve_within_originals,
 )
-from app.models import EvidenceRecord, NormalizedEvent, ParsingGap
+from app.models import EvidenceRecord, NormalizationGap, NormalizedEvent, ParsingGap
 from app.parsers.base import ParsedEventData, ParseError
 from app.parsers.registry import get_parser_for_source_type
 
@@ -142,7 +142,10 @@ def parse_evidence_record(
         )
         reprocessed = had_existing_events or had_existing_gaps
 
-        # Clear previous parse output for this evidence record inside the same transaction.
+        # Clear previous parse and normalization gap outputs for this evidence record atomically.
+        db.query(NormalizationGap).filter_by(evidence_id=record.evidence_id).delete(
+            synchronize_session=False
+        )
         db.query(NormalizedEvent).filter_by(evidence_id=record.evidence_id).delete(
             synchronize_session=False
         )

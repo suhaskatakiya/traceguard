@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     DateTime,
     Float,
@@ -282,12 +283,82 @@ class TriageMeasurement(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    measurement_id: Mapped[Optional[str]] = mapped_column(
+        String(64), unique=True, index=True, nullable=True
+    )
+    task_id: Mapped[Optional[str]] = mapped_column(String(64), index=True, nullable=True)
+    scenario_id: Mapped[Optional[str]] = mapped_column(String(64), index=True, nullable=True)
+    scenario_run_id: Mapped[Optional[str]] = mapped_column(String(64), index=True, nullable=True)
+    measurement_mode: Mapped[Optional[str]] = mapped_column(String(32), index=True, nullable=True)
+    investigator_label: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
     scenario_name: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
+    started_at_utc: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    completed_at_utc: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    elapsed_seconds: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     manual_triage_seconds: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     automated_triage_seconds: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    submitted_answers_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    correct_answers: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    incorrect_answers: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    total_scored_answers: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     investigation_accuracy: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     missed_events: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    is_test_data: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True, default=False)
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     measured_at_utc: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utc_now
+    )
+
+
+class ScenarioRun(Base):
+    """Tracks one repeatable execution of a synthetic TraceGuard investigation scenario."""
+
+    __tablename__ = "scenario_runs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    run_id: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    scenario_id: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
+    status: Mapped[str] = mapped_column(String(32), index=True, nullable=False)
+    evidence_ids_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    validation_summary_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at_utc: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utc_now
+    )
+    updated_at_utc: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now
+    )
+
+
+class GeneratedReport(Base):
+    """Metadata for a generated PDF incident report stored under processed/reports."""
+
+    __tablename__ = "generated_reports"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    report_id: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    scenario_run_id: Mapped[Optional[str]] = mapped_column(String(64), index=True, nullable=True)
+    scenario_name: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="GENERATED")
+    investigator_label: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    investigator_notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    evidence_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    event_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    unresolved_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    correlation_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    parsing_gap_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    normalization_gap_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    include_unresolved: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    start_utc: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    end_utc: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    stored_filename: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
+    pdf_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    file_size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    generated_at_utc: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utc_now
     )

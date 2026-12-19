@@ -1,0 +1,2 @@
+Dec 19 16:00:50 net-host-01 sshd[800]: Failed password for net_audit from 192.0.2.88 port 49120 ssh2
+Dec 19 16:01:30 net-host-01 CRON[801]: (root) CMD (/usr/local/bin/rotate_logs.sh)

@@ -17,10 +17,11 @@ class Base(DeclarativeBase):
 
 
 def _configure_sqlite_pragmas(dbapi_connection, _connection_record) -> None:
-    """Enable SQLite foreign-key enforcement and WAL journal mode safely."""
+    """Enable SQLite foreign-key enforcement and a busy timeout for concurrency."""
     cursor = dbapi_connection.cursor()
     try:
         cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.execute("PRAGMA busy_timeout=5000")
     finally:
         cursor.close()
 
@@ -112,6 +113,39 @@ def _ensure_backward_compatible_columns(active_engine: Engine) -> None:
                     "ON source_configurations (evidence_id)"
                 )
             )
+
+        if "triage_measurements" in table_names:
+            existing_tm_cols = {
+                col["name"] for col in inspector.get_columns("triage_measurements")
+            }
+            for col_name, col_ddl in (
+                ("measurement_id", "VARCHAR(64)"),
+                ("task_id", "VARCHAR(64)"),
+                ("scenario_id", "VARCHAR(64)"),
+                ("scenario_run_id", "VARCHAR(64)"),
+                ("measurement_mode", "VARCHAR(32)"),
+                ("investigator_label", "VARCHAR(128)"),
+                ("started_at_utc", "DATETIME"),
+                ("completed_at_utc", "DATETIME"),
+                ("elapsed_seconds", "FLOAT"),
+                ("submitted_answers_json", "TEXT"),
+                ("correct_answers", "INTEGER"),
+                ("incorrect_answers", "INTEGER"),
+                ("total_scored_answers", "INTEGER"),
+                ("is_test_data", "BOOLEAN DEFAULT 0"),
+            ):
+                if col_name not in existing_tm_cols:
+                    conn.execute(
+                        text(f"ALTER TABLE triage_measurements ADD COLUMN {col_name} {col_ddl}")
+                    )
+            for idx_sql in (
+                "CREATE UNIQUE INDEX IF NOT EXISTS ix_triage_measurements_measurement_id ON triage_measurements (measurement_id)",
+                "CREATE INDEX IF NOT EXISTS ix_triage_measurements_task_id ON triage_measurements (task_id)",
+                "CREATE INDEX IF NOT EXISTS ix_triage_measurements_scenario_id ON triage_measurements (scenario_id)",
+                "CREATE INDEX IF NOT EXISTS ix_triage_measurements_scenario_run_id ON triage_measurements (scenario_run_id)",
+                "CREATE INDEX IF NOT EXISTS ix_triage_measurements_measurement_mode ON triage_measurements (measurement_mode)",
+            ):
+                conn.execute(text(idx_sql))
 
 
 def init_db(target_engine: Engine | None = None) -> None:

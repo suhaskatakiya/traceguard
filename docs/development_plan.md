@@ -38,12 +38,42 @@ This plan sequences implementation across manageable phases to guarantee a relia
 - Implemented `backend/app/normalization/service.py` and `backend/app/api/normalization.py` (`POST /configure`, `POST /normalize`, `GET /status`, `GET /events`).
 - Added isolated tests in `test_timestamp_normalizer.py`, `test_normalization_service.py`, and `test_normalization_api.py`.
 
-## Phase 6 — Cross-Source Timeline, Correlation & Analysis (Next)
-- Expose searchable, filterable chronological timeline API ordered by UTC/adjusted timestamp.
-- Implement transparent cross-source correlation and parsing/normalization-gap analytics.
-- Implement manual vs. automated triage-time comparison metrics.
+## Phase 6 — Unified Incident Timeline & Cross-Source Correlation (Complete)
+- Added correlation window bounds (`MIN=30`, `DEFAULT=300`, `MAX=3600`) in `backend/app/config.py`.
+- Implemented database-filtered, paginated `backend/app/correlation/timeline_service.py` (`corrected_timestamp_utc` > `normalized_timestamp_utc`), separate unresolved-events query, and non-duplicative descriptive summary aggregates.
+- Implemented deterministic, zero-extra-table `backend/app/correlation/correlation_engine.py` with `shared_source_ip`, `shared_ip_time_proximity`, and `event_sequence_observation` rules.
+- Added `backend/app/api/timeline.py` (`/api/timeline`, `/summary`, `/unresolved`, `/api/correlation`, `/api/correlation/{correlation_id}`).
+- Created coordinated synthetic dataset under `backend/sample_logs/scenario_1..3/` sharing `192.168.1.50` plus `backend/sample_logs/README.md`.
+- Added isolated tests in `test_timeline_service.py`, `test_timeline_api.py`, `test_correlation_engine.py`, and `test_correlation_api.py`.
 
-## Phase 7 — ReportLab PDF Export & Frontend Dashboard Polish
+## Phase 7 — Three Synthetic Incident Scenarios (Complete)
+- Added `ScenarioRun` model (`scenario_runs`) in `backend/app/models.py` to track repeatable runs cleanly without overwriting prior evidence.
+- Created `backend/app/scenarios/` (`models.py`, `registry.py`, `scenario_service.py`) and fixtures under `backend/app/scenarios/fixtures/scenario_1..3/`.
+- Implemented full repeatable workflow reusing real Phase 3–6 services and independent ground-truth validation returning `PASS`, `PARTIAL`, or `NEEDS REVIEW`.
+- Added `backend/app/api/scenarios.py` (`/api/scenarios`, `/{scenario_id}`, `/{scenario_id}/prepare`, `/runs`, `/runs/{run_id}`, `/runs/{run_id}/results`).
+- Created `docs/scenario_guide.md` with Mermaid diagram and added isolated tests in `backend/tests/test_scenarios.py`.
+
+## Phase 8 — Parsing-Gap Analytics & Triage-Time Evaluation (Complete)
+- Extended `TriageMeasurement` backward-compatibly in `models.py` and `database.py` (added `measurement_id`, `task_id`, `scenario_id`, `scenario_run_id`, `measurement_mode`, `investigator_label`, timestamps, answer scoring columns, and `is_test_data`).
+- Implemented `backend/app/analytics/gap_analytics.py` (separate parsing vs. normalization gap analytics, safe denominators, SQL aggregates, category mapping, searchable paginated details).
+- Implemented `backend/app/analytics/triage_evaluation.py` (`task_scenario_1..3`, manual/assisted submission scoring, comparison excluding test data by default, preserving negative savings).
+- Added `backend/app/api/analytics.py`, `docs/evaluation_methodology.md` (with Mermaid diagram), and isolated tests in `test_gap_analytics.py` and `test_triage_evaluation.py`.
+
+## Phase 9 — Frontend Dashboard & Searchable Timeline Viewer (Complete)
+- Built centralized API service (`frontend/src/services/api.js`) with zero extra npm dependencies.
+- Built dark SOC-styled responsive app shell (`Layout.jsx`, collapsible sidebar, mobile drawer, live API health indicator, toast notifications).
+- Implemented all 6 routes: `/dashboard`, `/evidence`, `/timeline`, `/scenarios`, `/analytics`, and `/analytics/triage`.
+- All visualizations and tables consume real backend API responses (no hardcoded sample stats or fake time-series).
+
+## Phase 10 — Professional PDF Incident Report Generation (Complete)
+- Added `GeneratedReport` (`generated_reports`) model and `REPORTS_DIR` (`backend/storage/processed/reports/`).
+- Implemented `backend/app/reporting/` (`report_models.py`, `report_service.py`, `pdf_generator.py`) using ReportLab Platypus reusing Phase 3–8 services directly.
+- Added `backend/app/api/reports.py` (`POST /generate`, `GET ""`, `GET /{report_id}`, `GET /{report_id}/download`).
+- Integrated `/reports` page (`frontend/src/pages/ReportsPage.jsx`) with generation form, scenario/evidence selectors, notes input, history table, and real PDF download.
+- Created `docs/report_generation.md` and isolated test suite `backend/tests/test_reports.py`.
+
+## Project Complete (Phases 1–10)
+All core hackathon prototype milestones are implemented and verified.
 - Build ReportLab PDF incident report generator including evidence hashes, integrity status, clock-offset config, gap summary, correlations, and timeline.
 - Add backend integration tests covering upload → hash → parse → offset → timeline → correlate → PDF export.
 

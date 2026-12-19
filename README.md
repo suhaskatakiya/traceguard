@@ -6,15 +6,14 @@ TraceGuard is a lightweight Digital Forensics and Incident Response (DFIR) proto
 
 ## Current Status
 
-**Phase 5 — UTC Timestamp Normalization & Clock-Skew Correction**
-- Pure stdlib (`datetime`, `zoneinfo` + `tzdata`) normalization in `backend/app/normalization/timestamp_normalizer.py`: Apache & RFC5424 explicit offsets always take precedence; yearless RFC3164 Syslog & Firewall logs require explicit investigator `reference_year` and IANA `timezone` (no silent guessing of year, UTC, or DST fold).
-- DST ambiguity (fall-back) and nonexistent local times (spring-forward) are detected and recorded explicitly in a dedicated `normalization_gaps` table (separate from syntax `parsing_gaps`).
-- Explicit investigator-supplied clock-offset formula: `corrected_timestamp_utc = normalized_timestamp_utc - clock_offset_seconds` (positive offset = source clock ahead of reference; default `0`).
-- **Disclaimer:** Timestamp normalization and clock-skew adjustments are investigative assumptions, not proof of actual clock time. Original timestamps, raw lines, original files, and SHA-256 digests remain unchanged.
+**Phase 11 — End-to-End Integration Testing & Security Hardening (All Phases 1–11 Complete)**
+- Full E2E integration tests across Scenarios 1–3, API security headers & CORS hardening, SQLite `busy_timeout=5000`, atomic `NormalizationGap` cleanup on re-parse, report ID deduplication, PDF stress testing, and measured 2,000-line synthetic benchmarks.
+- See [docs/report_generation.md](docs/report_generation.md) and [docs/security_and_limitations.md](docs/security_and_limitations.md) for details.
 
 See:
 - [docs/architecture.md](docs/architecture.md)
 - [docs/development_plan.md](docs/development_plan.md)
+- [docs/security_and_limitations.md](docs/security_and_limitations.md)
 
 ## Tech Stack
 
@@ -85,6 +84,20 @@ Endpoints:
 - Normalize timestamps: `POST http://127.0.0.1:8000/api/normalization/{evidence_id}/normalize`
 - Normalization status: `GET http://127.0.0.1:8000/api/normalization/{evidence_id}/status`
 - Normalized events: `GET http://127.0.0.1:8000/api/normalization/{evidence_id}/events`
+- Unified timeline: `GET http://127.0.0.1:8000/api/timeline`
+- Timeline summary: `GET http://127.0.0.1:8000/api/timeline/summary`
+- Unresolved events: `GET http://127.0.0.1:8000/api/timeline/unresolved`
+- Cross-source correlation: `GET http://127.0.0.1:8000/api/correlation`
+- Correlation detail: `GET http://127.0.0.1:8000/api/correlation/{correlation_id}`
+- Scenario catalogue: `GET http://127.0.0.1:8000/api/scenarios`
+- Scenario detail: `GET http://127.0.0.1:8000/api/scenarios/{scenario_id}`
+- Prepare scenario run: `POST http://127.0.0.1:8000/api/scenarios/{scenario_id}/prepare`
+- Scenario runs: `GET http://127.0.0.1:8000/api/scenarios/runs`
+- Run metadata: `GET http://127.0.0.1:8000/api/scenarios/runs/{run_id}`
+- Run validation results: `GET http://127.0.0.1:8000/api/scenarios/runs/{run_id}/results`
+- Gap analytics: `GET http://127.0.0.1:8000/api/analytics/gaps/summary` | `/by-source` | `/by-category` | `/details`
+- Triage tasks & measurements: `GET http://127.0.0.1:8000/api/analytics/triage/tasks` | `GET/POST /api/analytics/triage/measurements`
+- Triage comparisons: `GET http://127.0.0.1:8000/api/analytics/triage/comparison` | `/comparison/{task_id}`
 - Interactive API docs: `http://127.0.0.1:8000/docs`
 
 ### Example Parsing Request & Response

@@ -1,7 +1,7 @@
 # TraceGuard Architecture
 
 **Project Title:** Incident Timeline and Evidence Collection for Small Teams  
-**Status:** Phase 5 — UTC Timestamp Normalization & Clock-Skew Correction
+**Status:** Phase 10 — Professional PDF Incident Report Generation
 
 ## 1. Purpose and Scope
 
@@ -281,7 +281,94 @@ Explicitly maps `source_type` values without guessing:
 - `GET /api/normalization/{evidence_id}/status` — Summary counts, active config, and status (`NO_EVENTS`, `PENDING`, `COMPLETED`, `COMPLETED_WITH_GAPS`, `PARTIAL`).
 - `GET /api/normalization/{evidence_id}/events` — Paginated view with original timestamp, timezone, normalized UTC, corrected UTC, offset, resolution status, and any unresolved code/reason.
 
-## 9. Key Engineering Constraints
+## 9. Unified Incident Timeline & Cross-Source Correlation (Phase 6)
+
+```mermaid
+flowchart LR
+    A["Evidence Files (originals/)"] --> B["Multi-Format Parsing (Syslog / Apache / Firewall)"]
+    B --> C["UTC Normalization & Explicit Clock Offsets"]
+    C --> D["Unified Chronological Timeline"]
+    D --> E["Cross-Source Correlation Engine"]
+    C -. "Unresolved timestamps" .-> F["Separate Unresolved Events View"]
+```
+
+### Unified Timeline (`app/correlation/timeline_service.py`)
+- Combines resolved events across all uploaded evidence files using database-level SQLAlchemy filtering and pagination.
+- **Timestamp priority:** `corrected_timestamp_utc` when available, otherwise `normalized_timestamp_utc` (`COALESCE(corrected_timestamp_utc, normalized_timestamp_utc)`).
+- Original unnormalized timestamps are never used for sorting, and unresolved events are strictly excluded from chronological ordering (available separately via `GET /api/timeline/unresolved`).
+- Stable tie-breaking order: `(effective_utc, evidence_id, source_line_number, id)`.
+- Supports combinable filters: `start_utc`, `end_utc`, `evidence_id`, `source_type`, `event_type`, `severity`, `source_ip`, `destination_ip`, `ip` (matches source or destination), `username`, `hostname`, and free-text `search`.
+- `GET /api/timeline/summary` computes descriptive counts across evidence and events via SQL aggregates (no double-counting, no attack verdicts).
+
+### Cross-Source Correlation Engine (`app/correlation/correlation_engine.py`)
+Computes deterministic, explainable observations directly from stored events (no extra persistence table that could go stale on re-parsing/re-normalizing). Correlation IDs are SHA-256 hashes of rule + IP + window + sorted event IDs so repeated calls return identical results.
+
+1. **`shared_source_ip`**: Groups events sharing the same `source_ip` across >= 2 distinct evidence files or source types.
+2. **`shared_ip_time_proximity`**: Groups resolved-timestamp events sharing the same `source_ip` into clusters where consecutive timestamps lie within `time_window_seconds` (min `30`, default `300`, max `3600`) across >= 2 distinct evidence files or source types. Unresolved events are excluded.
+3. **`event_sequence_observation`**: Identifies descriptive chronological sequences for the same `source_ip`:
+   - Multiple SSH failures followed by an accepted SSH login.
+   - Multiple HTTP 401 responses followed by an HTTP 2xx/3xx response.
+   - Firewall `BLOCK`/`DROP` followed by cross-source activity within `time_window_seconds`.
+
+### Limitations & Investigative Caveats
+- IP-based correlation can be affected by NAT, shared gateways, DHCP reassignment, or spoofed source addresses.
+- `match_strength` (`high` / `medium`) measures **rule-match strength only**, never the probability of an attack.
+- Events are never correlated solely on `username`.
+- Co-occurrence and event sequences do **not** prove compromise or malicious intent.
+
+### Phase 6 API Endpoints (`app/api/timeline.py`)
+- `GET /api/timeline` — Filtered, paginated unified chronological timeline.
+- `GET /api/timeline/summary` — Descriptive counts and resolved time span.
+- `GET /api/timeline/unresolved` — Events without resolved UTC timestamps plus normalization failure codes/reasons.
+- `GET /api/correlation` — Deterministic correlations (`time_window_seconds`, `ip`, `evidence_id`, `rule_name`).
+- `GET /api/correlation/{correlation_id}` — One correlation enriched with full traceable underlying event records.
+
+## 10. Synthetic Incident Scenarios & Validation (Phase 7)
+
+See [docs/scenario_guide.md](scenario_guide.md) for the full scenario walkthrough and Mermaid workflow diagram.
+
+- **Module layout:** `backend/app/scenarios/` (`models.py`, `registry.py`, `scenario_service.py`, `fixtures/scenario_1..3/`).
+- **Persistence:** `ScenarioRun` (`scenario_runs`) tracks each repeatable execution by unique `run_id`, storing collected `evidence_ids_json`, descriptive status (`PASS`, `PARTIAL`, `NEEDS REVIEW`, `FAILED`), and validation snapshot JSON.
+- **No shortcuts:** `prepare_and_run_scenario()` invokes the real Phase 3–6 services (`collect_evidence_upload`, `parse_evidence_record`, `configure_evidence_normalization`, `normalize_evidence_events`, `verify_evidence_integrity`, and `compute_correlations`). Repeated runs create separate `run_id`s and separate `evidence_id`s without overwriting prior runs or modifying fixtures.
+- **Validation:** Compares actual database state scoped strictly to the run's `evidence_ids` against independent ground-truth expectations (events, expected parsing gaps, UTC ordering checks, correlations, and SHA-256 verification). Never labels any scenario as a "confirmed attack" or "confirmed compromise".
+- **API routes (`app/api/scenarios.py`):** `GET /api/scenarios`, `GET /api/scenarios/{scenario_id}`, `POST /api/scenarios/{scenario_id}/prepare`, `GET /api/scenarios/runs`, `GET /api/scenarios/runs/{run_id}`, `GET /api/scenarios/runs/{run_id}/results`.
+
+## 11. Parsing-Gap Analytics & Triage-Time Evaluation (Phase 8)
+
+See [docs/evaluation_methodology.md](evaluation_methodology.md) for formulas, fairness rules, and the Mermaid evaluation pipeline diagram.
+
+- **Gap Analytics (`backend/app/analytics/gap_analytics.py`):** Uses SQLite SQL aggregates to summarize parsing gaps separately from normalization gaps, compute zero-safe percentages, break down counts by `source_type`, `parser_name`, category, and `error_code`, and serve searchable paginated details without exposing filesystem paths.
+- **Triage Evaluation (`backend/app/analytics/triage_evaluation.py`):** Defines `task_scenario_1..3` derived directly from Phase 7 fixtures, validates and scores manual/assisted submissions appended to the extended `TriageMeasurement` table (keeping `is_test_data` separated by default), and computes honest comparisons preserving negative time savings and small-sample warnings.
+- **API routes (`app/api/analytics.py`):**
+  - `GET /api/analytics/gaps/summary`, `/by-source`, `/by-category`, `/details`
+  - `GET /api/analytics/triage/tasks`, `GET|POST /api/analytics/triage/measurements`, `GET /api/analytics/triage/comparison`, `GET /api/analytics/triage/comparison/{task_id}`
+
+## 12. Frontend Architecture (Phase 9)
+
+Built with **React 18**, **Vite 6**, **React Router 7**, **Tailwind CSS v4**, and **Recharts 2** (zero extra packages added beyond Phase 1).
+
+- `frontend/src/services/api.js` — Centralized API client targeting `/api` (proxied to `http://127.0.0.1:8000` in dev; optional `VITE_API_BASE_URL` override), including chunked `XMLHttpRequest` upload progress and consistent FastAPI error parsing.
+- `frontend/src/components/` — `Layout.jsx` (collapsible dark SOC sidebar, mobile drawer, live backend status pill, refresh trigger), `Icons.jsx`, `StatusBadge.jsx`, `ToastContext.jsx`, and `FeedbackStates.jsx` (`LoadingState`, `EmptyState`, `ErrorBanner`, `StatCard`, `ConfirmDialog`).
+- **Routes (`frontend/src/pages/`):**
+  - `/dashboard` (`DashboardPage.jsx`) — Live KPI summary cards, 4 Recharts charts backed exclusively by real API data, and recent evidence table.
+  - `/evidence` (`EvidencePage.jsx`) — Drag-and-drop upload, searchable/filterable paginated table, detail inspector (metadata, SHA-256 copy + caveat, verify, parse, explicit normalization config form, normalize, events, parsing gaps, and custody log).
+  - `/timeline` (`TimelinePage.jsx`) — 11 combinable filters, expandable event rows showing `corrected UTC` vs `normalized UTC`, separate Unresolved Timestamps tab, and Cross-Source Correlations tab with traceable event inspection.
+  - `/scenarios` (`ScenariosPage.jsx`) — Scenario catalogue, objectives, evidence specs, safe execution button (disabled while running), run history, and ground-truth validation report (`PASS` / `PARTIAL` / `NEEDS REVIEW`).
+  - `/analytics` (`AnalyticsPage.jsx`) — Separate parsing-gap vs. normalization-gap KPIs (`N/A` on zero denominator), per-source/per-parser metrics, category breakdowns, and searchable paginated gap details.
+  - `/analytics/triage` (`TriagePage.jsx`) — Standardized task guide, measurement submission form, comparison cards respecting `include_test_data=false` by default, and measurement history distinguishing `HUMAN` vs. `TEST DATA`.
+
+## 13. PDF Incident Report Generation (Phase 10)
+
+See [docs/report_generation.md](report_generation.md) for the complete section breakdown, storage guarantees, and API examples.
+
+- **Package layout:** `backend/app/reporting/` (`report_models.py`, `report_service.py`, `pdf_generator.py`).
+- **Persistence:** `GeneratedReport` (`generated_reports`) stores safe report metadata, scope counts, `stored_filename`, `pdf_sha256`, and `file_size_bytes`.
+- **Rendering:** ReportLab Platypus with custom running header/footer (`Page X of Y`), repeating table headers, full wrapped 64-char SHA-256 fingerprints, strict XML escaping, separate unresolved/parsing/normalization sections, investigator notes callout, and NIST SP 800-86 reference.
+- **Security:** Unique `RPT-<UTCSTAMP>-<HEX>` IDs validated via regex, atomic no-overwrite writes under `backend/storage/processed/reports/`, zero internal filesystem paths exposed, and original evidence completely untouched.
+- **API routes (`app/api/reports.py`):** `POST /api/reports/generate`, `GET /api/reports`, `GET /api/reports/{report_id}`, `GET /api/reports/{report_id}/download`.
+- **Frontend:** `/reports` (`frontend/src/pages/ReportsPage.jsx`) integrated into sidebar navigation and `api.js`.
+
+## 14. Key Engineering Constraints
 
 | Constraint | Design Enforcement |
 | --- | --- |

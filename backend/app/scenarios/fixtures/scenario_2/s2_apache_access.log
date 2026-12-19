@@ -1,0 +1,9 @@
+198.51.100.25 - - [19/Dec/2026:16:00:00 +0530] "GET / HTTP/1.1" 200 1820 "-" "DemoBrowser/1.0"
+203.0.113.45 - - [19/Dec/2026:16:01:05 +0530] "POST /login HTTP/1.1" 401 512 "-" "DemoClient/2.0"
+203.0.113.45 - - [19/Dec/2026:16:01:12 +0530] "POST /login HTTP/1.1" 401 512 "-" "DemoClient/2.0"
+203.0.113.45 - - [19/Dec/2026:16:01:18 +0530] "POST /login HTTP/1.1" 401 512 "-" "DemoClient/2.0"
+203.0.113.45 - - [19/Dec/2026:16:01:30 +0530] "GET /admin/export?format=csv HTTP/1.1" 403 310 "-" "DemoClient/2.0"
+203.0.113.45 - - [19/Dec/2026:16:01:42 +0530] "GET /search?q=1%27+OR+%271%27=%271 HTTP/1.1" 403 288 "-" "DemoClient/2.0"
+203.0.113.45 - - [19/Dec/2026:16:01:55 +0530] "GET /wp-config.php.bak HTTP/1.1" 404 196 "-" "DemoClient/2.0"
+203.0.113.45 - web_demo [19/Dec/2026:16:02:10 +0530] "POST /login HTTP/1.1" 200 740 "http://portal.example.test/login" "DemoClient/2.0"
+MALFORMED SCENARIO 2 APACHE LINE FOR GAP CHECK

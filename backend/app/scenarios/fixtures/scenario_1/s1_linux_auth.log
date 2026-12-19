@@ -1,0 +1,9 @@
+Dec 19 15:58:00 srv-auth-01 sshd[3101]: Failed password for admin from 192.168.1.50 port 54001 ssh2
+Dec 19 15:58:12 srv-auth-01 sshd[3102]: Failed password for admin from 192.168.1.50 port 54004 ssh2
+Dec 19 15:58:24 srv-auth-01 sshd[3103]: Failed password for root from 192.168.1.50 port 54009 ssh2
+Dec 19 15:58:35 srv-auth-01 sshd[3104]: Invalid user backup_svc from 192.168.1.50 port 54015
+Dec 19 15:59:10 srv-auth-01 sshd[3105]: Accepted password for ops_demo from 192.168.1.50 port 54022 ssh2
+Dec 19 15:59:12 srv-auth-01 sshd[3105]: pam_unix(sshd:session): session opened for user ops_demo(uid=1004) by (uid=0)
+Dec 19 15:59:45 srv-auth-01 sudo: ops_demo : TTY=pts/0 ; PWD=/home/ops_demo ; USER=root ; COMMAND=/usr/bin/cat /etc/shadow
+Dec 19 16:02:10 srv-auth-01 sshd[3105]: pam_unix(sshd:session): session closed for user ops_demo
+MALFORMED SCENARIO 1 SYSLOG LINE FOR GAP CHECK

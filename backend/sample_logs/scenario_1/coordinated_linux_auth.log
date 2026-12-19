@@ -1,0 +1,7 @@
+Dec 19 15:58:00 app-host-01 sshd[2101]: Failed password for admin from 192.168.1.50 port 51200 ssh2
+Dec 19 15:58:15 app-host-01 sshd[2102]: Failed password for admin from 192.168.1.50 port 51204 ssh2
+Dec 19 15:58:30 app-host-01 sshd[2103]: Invalid user deploy_test from 192.168.1.50 port 51210
+Dec 19 15:59:10 app-host-01 sshd[2104]: Accepted password for ops_demo from 192.168.1.50 port 51220 ssh2
+Dec 19 15:59:12 app-host-01 sshd[2104]: pam_unix(sshd:session): session opened for user ops_demo(uid=1003) by (uid=0)
+Dec 19 15:59:45 app-host-01 sudo: ops_demo : TTY=pts/1 ; PWD=/home/ops_demo ; USER=root ; COMMAND=/usr/bin/cat /var/log/auth.log
+Dec 19 16:04:00 app-host-01 CRON[2150]: (root) CMD (/usr/local/bin/metrics_sync.sh)
