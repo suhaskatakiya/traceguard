@@ -7,6 +7,8 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.evidence import router as evidence_router
 from app.api.health import router as health_router
+from app.api.normalization import router as normalization_router
+from app.api.parsing import router as parsing_router
 from app.api.system import router as system_router
 from app.config import ALLOWED_ORIGINS, APP_TITLE, APP_VERSION, ensure_storage_dirs
 from app.database import init_db
@@ -37,6 +39,8 @@ app.add_middleware(
 app.include_router(health_router)
 app.include_router(system_router)
 app.include_router(evidence_router)
+app.include_router(parsing_router)
+app.include_router(normalization_router)
 
 
 @app.get("/", tags=["root"])

@@ -62,6 +62,15 @@ class EvidenceRecord(Base):
         back_populates="evidence",
         passive_deletes=True,
     )
+    normalization_gaps: Mapped[list[NormalizationGap]] = relationship(
+        back_populates="evidence",
+        passive_deletes=True,
+    )
+    source_configuration: Mapped[Optional[SourceConfiguration]] = relationship(
+        back_populates="evidence",
+        uselist=False,
+        passive_deletes=True,
+    )
 
 
 class NormalizedEvent(Base):
@@ -153,22 +162,79 @@ class ParsingGap(Base):
     evidence: Mapped[EvidenceRecord] = relationship(back_populates="parsing_gaps")
 
 
-class SourceConfiguration(Base):
-    """Explicit investigator-supplied timezone and clock-offset settings per log source."""
+class NormalizationGap(Base):
+    """Timestamp normalization failure preserved separately from parser failures."""
 
-    __tablename__ = "source_configurations"
+    __tablename__ = "normalization_gaps"
+    __table_args__ = (
+        UniqueConstraint(
+            "evidence_id",
+            "event_id",
+            name="uq_normalization_gaps_evidence_event",
+        ),
+        CheckConstraint(
+            "source_line_number >= 1",
+            name="ck_normalization_gaps_line_positive",
+        ),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    evidence_id: Mapped[str] = mapped_column(
+        String(64),
+        ForeignKey("evidence_records.evidence_id", ondelete="RESTRICT"),
+        index=True,
+        nullable=False,
+    )
+    event_id: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
+    source_line_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    original_timestamp: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    stage: Mapped[str] = mapped_column(
+        String(64), nullable=False, default="timestamp_normalization"
+    )
+    failure_code: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
+    failure_reason: Mapped[str] = mapped_column(Text, nullable=False)
+    detected_at_utc: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utc_now
+    )
+
+    evidence: Mapped[EvidenceRecord] = relationship(back_populates="normalization_gaps")
+
+
+class SourceConfiguration(Base):
+    """Explicit investigator-supplied timezone, reference year, and clock-offset settings."""
+
+    __tablename__ = "source_configurations"
+    __table_args__ = (
+        CheckConstraint(
+            "dst_fold IS NULL OR dst_fold IN (0, 1)",
+            name="ck_source_configurations_dst_fold",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    evidence_id: Mapped[Optional[str]] = mapped_column(
+        String(64),
+        ForeignKey("evidence_records.evidence_id", ondelete="RESTRICT"),
+        unique=True,
+        index=True,
+        nullable=True,
+    )
     source_name: Mapped[str] = mapped_column(String(128), unique=True, index=True, nullable=False)
     source_type: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
-    timezone: Mapped[str] = mapped_column(String(64), nullable=False, default="UTC")
+    timezone: Mapped[Optional[str]] = mapped_column(String(64), nullable=True, default="UTC")
+    reference_year: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     clock_offset_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    dst_fold: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utc_now
     )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now
+    )
+
+    evidence: Mapped[Optional[EvidenceRecord]] = relationship(
+        back_populates="source_configuration"
     )
 
 

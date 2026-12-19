@@ -6,11 +6,11 @@ TraceGuard is a lightweight Digital Forensics and Incident Response (DFIR) proto
 
 ## Current Status
 
-**Phase 3 — Evidence Collection & SHA-256 Integrity Verification**
-- Chunked multipart upload ingestion in `backend/app/ingestion/collector.py` preserving `.log`, `.txt`, and `.json` files byte-for-byte in `backend/storage/originals/` (20 MiB configurable limit, no overwrites, traversal protection, rollback cleanup).
-- Reusable read-only chunked SHA-256 integrity fingerprinting (`backend/app/integrity/hashing.py`) and verification (`backend/app/integrity/verification.py`) returning `VERIFIED` or `MISMATCH` without overwriting baseline hashes.
-- Evidence API (`backend/app/api/evidence.py`) with upload, paginated listing/filtering, metadata lookup, verification, and chronological chain-of-custody logs (`EVIDENCE_COLLECTED`, `HASH_VERIFIED`, `HASH_MISMATCH`) attributed to `traceguard-system`.
-- Note: SHA-256 digests are integrity fingerprints against the stored baseline, not proof of authenticity or legal admissibility.
+**Phase 5 — UTC Timestamp Normalization & Clock-Skew Correction**
+- Pure stdlib (`datetime`, `zoneinfo` + `tzdata`) normalization in `backend/app/normalization/timestamp_normalizer.py`: Apache & RFC5424 explicit offsets always take precedence; yearless RFC3164 Syslog & Firewall logs require explicit investigator `reference_year` and IANA `timezone` (no silent guessing of year, UTC, or DST fold).
+- DST ambiguity (fall-back) and nonexistent local times (spring-forward) are detected and recorded explicitly in a dedicated `normalization_gaps` table (separate from syntax `parsing_gaps`).
+- Explicit investigator-supplied clock-offset formula: `corrected_timestamp_utc = normalized_timestamp_utc - clock_offset_seconds` (positive offset = source clock ahead of reference; default `0`).
+- **Disclaimer:** Timestamp normalization and clock-skew adjustments are investigative assumptions, not proof of actual clock time. Original timestamps, raw lines, original files, and SHA-256 digests remain unchanged.
 
 See:
 - [docs/architecture.md](docs/architecture.md)
@@ -78,7 +78,40 @@ Endpoints:
 - Evidence metadata: `GET http://127.0.0.1:8000/api/evidence/{evidence_id}`
 - Verify integrity: `POST http://127.0.0.1:8000/api/evidence/{evidence_id}/verify`
 - Custody history: `GET http://127.0.0.1:8000/api/evidence/{evidence_id}/custody`
+- Parse evidence: `POST http://127.0.0.1:8000/api/parsing/{evidence_id}/parse`
+- Parsed events: `GET http://127.0.0.1:8000/api/parsing/{evidence_id}/events`
+- Parsing gaps: `GET http://127.0.0.1:8000/api/parsing/{evidence_id}/gaps`
+- Configure normalization: `POST http://127.0.0.1:8000/api/normalization/{evidence_id}/configure`
+- Normalize timestamps: `POST http://127.0.0.1:8000/api/normalization/{evidence_id}/normalize`
+- Normalization status: `GET http://127.0.0.1:8000/api/normalization/{evidence_id}/status`
+- Normalized events: `GET http://127.0.0.1:8000/api/normalization/{evidence_id}/events`
 - Interactive API docs: `http://127.0.0.1:8000/docs`
+
+### Example Parsing Request & Response
+
+```powershell
+# Upload and parse a synthetic Linux Syslog sample
+$up = curl.exe -s -X POST "http://127.0.0.1:8000/api/evidence/upload" `
+  -F "file=@sample_logs/scenario_1/linux_auth.log" `
+  -F "source_type=linux_syslog" | ConvertFrom-Json
+Invoke-RestMethod -Method Post "http://127.0.0.1:8000/api/parsing/$($up.evidence_id)/parse"
+```
+
+```json
+{
+  "evidence_id": "EV-20261219084500-ABCDEF123456",
+  "source_type": "linux_syslog",
+  "parser_name": "linux_syslog_parser",
+  "status": "COMPLETED_WITH_GAPS",
+  "total_lines": 9,
+  "blank_lines_skipped": 0,
+  "parsed_events_count": 8,
+  "parsing_gaps_count": 1,
+  "reprocessed": false,
+  "encoding_used": "utf-8",
+  "repeated_paths": null
+}
+```
 
 Run backend tests:
 

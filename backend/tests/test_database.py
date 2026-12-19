@@ -28,6 +28,7 @@ from app.schemas import EvidenceRecordResponse
 EXPECTED_TABLES = [
     "custody_actions",
     "evidence_records",
+    "normalization_gaps",
     "normalized_events",
     "parsing_gaps",
     "source_configurations",

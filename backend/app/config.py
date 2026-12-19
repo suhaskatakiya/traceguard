@@ -39,6 +39,12 @@ SUPPORTED_SOURCE_TYPES: tuple[str, ...] = (
 )
 SYSTEM_ACTOR: str = "traceguard-system"
 
+# Timestamp normalization & explicit investigator clock-offset bounds
+MIN_REFERENCE_YEAR: int = 1970
+MAX_REFERENCE_YEAR: int = 2100
+MIN_CLOCK_OFFSET_SECONDS: int = -86400  # -24 hours
+MAX_CLOCK_OFFSET_SECONDS: int = 86400   # +24 hours
+
 
 def ensure_storage_dirs() -> None:
     """Ensure local storage directories exist without altering existing files."""

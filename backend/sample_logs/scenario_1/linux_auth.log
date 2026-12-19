@@ -1,0 +1,9 @@
+Dec 19 10:30:12 server01 sshd[1234]: Failed password for admin from 192.0.2.50 port 52100 ssh2
+Dec 19 10:30:15 server01 sshd[1235]: Failed password for admin from 192.0.2.50 port 52104 ssh2
+Dec 19 10:30:19 server01 sshd[1236]: Invalid user guest_ops from 192.0.2.50 port 52110
+Dec 19 10:30:22 server01 sshd[1237]: Failed password for invalid user guest_ops from 192.0.2.50 port 52112 ssh2
+Dec 19 10:31:04 server01 sshd[1240]: Accepted publickey for analyst_demo from 198.51.100.14 port 53200 ssh2
+Dec 19 10:31:05 server01 sshd[1240]: pam_unix(sshd:session): session opened for user analyst_demo(uid=1002) by (uid=0)
+Dec 19 10:31:40 server01 sudo: analyst_demo : TTY=pts/0 ; PWD=/home/analyst_demo ; USER=root ; COMMAND=/usr/bin/systemctl status sshd
+MALFORMED SYSLOG ENTRY MISSING HEADER AND TIMESTAMP
+Dec 19 10:32:10 server01 sshd[1240]: pam_unix(sshd:session): session closed for user analyst_demo

@@ -1,7 +1,7 @@
 # TraceGuard Architecture
 
 **Project Title:** Incident Timeline and Evidence Collection for Small Teams  
-**Status:** Phase 3 — Evidence Collection & SHA-256 Integrity Verification
+**Status:** Phase 5 — UTC Timestamp Normalization & Clock-Skew Correction
 
 ## 1. Purpose and Scope
 
@@ -196,7 +196,92 @@ triage_measurements   (standalone benchmark measurements)
 - `POST /api/evidence/{evidence_id}/verify` — Re-hash & compare integrity fingerprint.
 - `GET /api/evidence/{evidence_id}/custody` — Chronological custody audit log.
 
-## 7. Key Engineering Constraints
+## 7. Multi-Format Log Parsing (Phase 4)
+
+### Backward-Compatible `normalized_events` Extension
+Three nullable columns were added safely to `NormalizedEvent` (`backend/app/models.py`) and migrated idempotently on existing SQLite databases inside `init_db()` (`_ensure_backward_compatible_columns()` in `backend/app/database.py`):
+- `parser_name` (indexed `VARCHAR(100)`): identifies which parser produced the event.
+- `hostname` (indexed `VARCHAR(255)`): stores Syslog host or firewall device name.
+- `metadata_json` (`TEXT`): stores JSON-serialized parser-specific fields (`process_name`, `process_id`, `source_port`, `http_method`, `request_path`, `http_protocol`, `status_code`, `response_size`, `referrer`, `user_agent`, `ident`, `action`, `protocol`, `destination_port`, `timestamp_resolution`, etc.) so no extracted detail is discarded. Exposed as decoded `details` on `NormalizedEventResponse`.
+
+### Parser Registry (`app/parsers/registry.py`)
+Explicitly maps `source_type` values without guessing:
+- `linux_syslog` → `LinuxSyslogParser` (`linux_syslog_parser`)
+- `apache_access` → `ApacheAccessLogParser` (`apache_access_parser`)
+- `firewall` → `FirewallLogParser` (`firewall_log_parser`)
+- `generic` or unknown values raise `UnsupportedSourceTypeError` (HTTP `400`).
+
+### Supported Formats & Limitations
+1. **Linux Syslog (`app/parsers/syslog_parser.py`)**
+   - Supports RFC3164 (`Mon D[D] HH:MM:SS host proc[pid]: message`) and RFC5424 (`<PRI>1 timestamp host app pid msgid structured-data message`).
+   - Classifies `ssh_failed_login`, `ssh_accepted_login`, `ssh_invalid_user`, `session_opened`, `session_closed`, `sudo_activity`, `ssh_event`, and `system_message` neutrally (does not classify every SSH message as an attack).
+   - **Timestamp assumption:** RFC3164 timestamps omit year and timezone. `original_timestamp` is kept verbatim, `timezone` stays `None`, and `details.timestamp_resolution = "year_and_timezone_pending"`. No year or UTC assumption is invented.
+   - **Limitation:** Does not parse vendor-proprietary multi-line stack traces or non-standard custom syslog headers.
+2. **Apache Access Logs (`app/parsers/apache_parser.py`)**
+   - Supports Apache Common Log Format (CLF) and Combined Log Format (including referrer and user-agent).
+   - Classifies `http_auth_failure` (401), `http_forbidden` (403), `http_not_found` (404), `http_server_error` (5xx), `http_client_error` (other 4xx), `http_login_request` (2xx/3xx login paths), and `http_request` neutrally.
+   - **Timestamp assumption:** Preserves full original timestamp string and extracted timezone offset (`+0530`, `-0400`, etc.) without converting to UTC (`timestamp_resolution = "utc_normalization_pending"`).
+   - **Limitation:** Does not treat 401/403/404 status codes alone as proof of an attack; custom Apache `LogFormat` layouts are recorded as parsing gaps.
+3. **Firewall Logs (`app/parsers/firewall_parser.py`)**
+   - Supports TraceGuard's documented format: `<Mon> <D|DD> <HH:MM:SS> <device> <ALLOW|BLOCK|DROP> SRC=<ip> DST=<ip> PROTO=<proto> DPT=<port> [KEY=VALUE ...]`.
+   - Validates calendar bounds, action allowlist, IPv4/IPv6 addresses, alphanumeric protocol, and port range `0–65535`.
+   - **Timestamp assumption:** Year and timezone are omitted in this format, so `timezone` stays `None` and `details.timestamp_resolution = "year_and_timezone_pending"`.
+   - **Limitation:** Does not attempt to support all third-party firewall vendor schemas (Cisco ASA, Palo Alto, Fortinet, etc.).
+
+### Parsing Service, Encoding & Repeat-Safety (`app/ingestion/parser_service.py`)
+- Reads preserved evidence strictly in read-only binary mode (`"rb"`). Original evidence bytes, `sha256_hash`, and `CustodyAction` records are never modified.
+- Decodes UTF-8 and UTF-8 with BOM (`utf-8-sig`, stripping BOM in memory only on line 1). Lines containing invalid UTF-8 bytes are not dropped; they are stored in `parsing_gaps` using a `latin-1` representation with an explicit failure reason.
+- Preserves exact 1-based physical line numbers and raw line text (only trailing `\r\n`/`\n` removed).
+- **Repeat-safe reprocessing:** All lines are parsed in memory first; then inside one DB transaction, existing `normalized_events` and `parsing_gaps` rows for that `evidence_id` are deleted and replaced atomically, leaving zero duplicates or stale rows.
+- `normalized_timestamp_utc` and `corrected_timestamp_utc` remain `None` until Phase 5.
+
+### Synthetic Sample Scenarios (`backend/sample_logs/`)
+- `scenario_1/linux_auth.log` — RFC3164 SSH failed logins, invalid user, accepted publickey login, session open/close, sudo command, and 1 deliberate malformed line (line 8).
+- `scenario_2/apache_access.log` — Mixed Common and Combined Apache entries with normal GET, repeated `POST /login` (401/200), 403, 404, and 1 deliberate malformed line (line 7).
+- `scenario_3/firewall.log` — Documented firewall format with `ALLOW`, `BLOCK`, and `DROP` entries across TCP/UDP ports (22, 53, 80, 161, 443, 3389) and 1 deliberate malformed line (line 6).
+- All sample logs use RFC 5737 documentation IP ranges (`192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`) and fictional usernames.
+
+### Parsing API Endpoints (`app/api/parsing.py`)
+- `POST /api/parsing/{evidence_id}/parse` — Runs parsing and returns line/event/gap counts, parser name, encoding used, `reprocessed` flag, and neutral `repeated_paths` (for Apache logs).
+- `GET /api/parsing/{evidence_id}/events` — Paginated events ordered by `source_line_number` (no filesystem paths exposed).
+- `GET /api/parsing/{evidence_id}/gaps` — Paginated parsing gaps with line numbers, raw text, parser name, and failure reason.
+
+## 8. UTC Timestamp Normalization & Clock-Skew Correction (Phase 5)
+
+### Core Components
+- `backend/app/normalization/timestamp_normalizer.py` — Pure stdlib (`datetime`, `zoneinfo` + `tzdata`) UTC conversion, DST ambiguity/gap detection, and clock-skew formula.
+- `backend/app/normalization/service.py` — Per-evidence configuration persistence, repeat-safe normalization orchestration, status metrics, and paginated event views.
+- `backend/app/api/normalization.py` — REST routes under `/api/normalization`.
+
+### Backward-Compatible Schema Extensions
+- **`source_configurations`**: Added nullable `evidence_id` (unique FK to `evidence_records.evidence_id`), `reference_year`, and `dst_fold` (`0`, `1`, or `NULL`). Ensures each uploaded evidence file maintains strictly isolated settings; one file's config is never applied to another.
+- **`normalization_gaps`** (new dedicated table): Separates timestamp normalization failures from syntax parsing failures (`parsing_gaps`). Records `evidence_id`, `event_id`, `source_line_number`, `original_timestamp`, `stage="timestamp_normalization"`, `failure_code`, and `failure_reason`. Repeat-safe via unique `(evidence_id, event_id)`.
+
+### Format-Specific Normalization Rules
+- **Apache Access Logs:** Always converted using the embedded numeric offset (`+0530`, `+0000`, etc.). Investigator-configured timezone never overrides Apache's actual offset.
+- **Linux RFC5424 Syslog:** Uses explicit ISO-8601 offset when present; missing/dash timestamps remain unresolved (`missing_timestamp`). Naive RFC5424 timestamps require an explicit configured IANA timezone.
+- **Linux RFC3164 Syslog & Firewall Logs:** Yearless timestamps require **both** explicit `reference_year` (`1970–2100`) and valid IANA `timezone` (`Asia/Kolkata`, `UTC`, `Europe/Berlin`, `America/New_York`, etc.). TraceGuard never silently assumes the current year or UTC.
+
+### DST Ambiguity & Nonexistent Local Times
+- Uses round-trip `fold=0` / `fold=1` comparisons via `zoneinfo.ZoneInfo`:
+  - **Spring-forward nonexistent time** (e.g., `2026-03-08 02:30:00` in `America/New_York`): left unresolved with `failure_code="nonexistent_dst_time"`.
+  - **Fall-back ambiguous time** (e.g., `2026-11-01 01:30:00` in `America/New_York`): left unresolved with `failure_code="ambiguous_dst_time"` unless the investigator supplies explicit `dst_fold=0` (first occurrence) or `dst_fold=1` (second occurrence). Never guesses arbitrarily.
+
+### Clock-Skew Correction Definition & Formula
+- **Positive offset** means the source system clock is **ahead** of the reference clock.
+- **Formula:** `corrected_timestamp_utc = normalized_timestamp_utc - clock_offset_seconds`
+- **Example:** `Dec 19 16:00:00` in `Asia/Kolkata` (`reference_year=2026`, `clock_offset_seconds=+120`) → `normalized_timestamp_utc = 2026-12-19T10:30:00Z`, `corrected_timestamp_utc = 2026-12-19T10:28:00Z`.
+- **Negative offset** moves the corrected timestamp forward (e.g., `-180` → `10:33:00Z`). Default is `0` (bounds: `-86400` to `+86400` seconds).
+- TraceGuard does **not** automatically detect real-world clock skew. All offsets are explicitly investigator-supplied assumptions, **not proof of actual clock time**.
+- `original_timestamp`, parser-extracted `timezone`, `raw_record`, original file bytes, and `EvidenceRecord.sha256_hash` are never overwritten.
+
+### Normalization API Endpoints (`app/api/normalization.py`)
+- `POST /api/normalization/{evidence_id}/configure` — Save per-evidence timezone, `reference_year`, `clock_offset_seconds`, `dst_fold`, and notes.
+- `POST /api/normalization/{evidence_id}/normalize` — Repeat-safe normalization updating timestamps and replacing `normalization_gaps` for that evidence record only.
+- `GET /api/normalization/{evidence_id}/status` — Summary counts, active config, and status (`NO_EVENTS`, `PENDING`, `COMPLETED`, `COMPLETED_WITH_GAPS`, `PARTIAL`).
+- `GET /api/normalization/{evidence_id}/events` — Paginated view with original timestamp, timezone, normalized UTC, corrected UTC, offset, resolution status, and any unresolved code/reason.
+
+## 9. Key Engineering Constraints
 
 | Constraint | Design Enforcement |
 | --- | --- |

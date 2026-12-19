@@ -62,34 +62,56 @@ def _ensure_backward_compatible_columns(active_engine: Engine) -> None:
         return
 
     inspector = inspect(active_engine)
-    if "normalized_events" not in inspector.get_table_names():
-        return
-
-    existing_columns = {col["name"] for col in inspector.get_columns("normalized_events")}
-    additions: list[tuple[str, str]] = [
-        ("parser_name", "VARCHAR(100)"),
-        ("hostname", "VARCHAR(255)"),
-        ("metadata_json", "TEXT"),
-    ]
-    missing = [(name, ddl) for name, ddl in additions if name not in existing_columns]
-    if not missing:
-        return
+    table_names = set(inspector.get_table_names())
 
     with active_engine.begin() as conn:
-        for col_name, col_ddl in missing:
-            conn.execute(text(f"ALTER TABLE normalized_events ADD COLUMN {col_name} {col_ddl}"))
-        conn.execute(
-            text(
-                "CREATE INDEX IF NOT EXISTS ix_normalized_events_parser_name "
-                "ON normalized_events (parser_name)"
+        if "normalized_events" in table_names:
+            existing_event_cols = {
+                col["name"] for col in inspector.get_columns("normalized_events")
+            }
+            for col_name, col_ddl in (
+                ("parser_name", "VARCHAR(100)"),
+                ("hostname", "VARCHAR(255)"),
+                ("metadata_json", "TEXT"),
+            ):
+                if col_name not in existing_event_cols:
+                    conn.execute(
+                        text(f"ALTER TABLE normalized_events ADD COLUMN {col_name} {col_ddl}")
+                    )
+            conn.execute(
+                text(
+                    "CREATE INDEX IF NOT EXISTS ix_normalized_events_parser_name "
+                    "ON normalized_events (parser_name)"
+                )
             )
-        )
-        conn.execute(
-            text(
-                "CREATE INDEX IF NOT EXISTS ix_normalized_events_hostname "
-                "ON normalized_events (hostname)"
+            conn.execute(
+                text(
+                    "CREATE INDEX IF NOT EXISTS ix_normalized_events_hostname "
+                    "ON normalized_events (hostname)"
+                )
             )
-        )
+
+        if "source_configurations" in table_names:
+            existing_cfg_cols = {
+                col["name"] for col in inspector.get_columns("source_configurations")
+            }
+            for col_name, col_ddl in (
+                ("evidence_id", "VARCHAR(64)"),
+                ("reference_year", "INTEGER"),
+                ("dst_fold", "INTEGER"),
+            ):
+                if col_name not in existing_cfg_cols:
+                    conn.execute(
+                        text(
+                            f"ALTER TABLE source_configurations ADD COLUMN {col_name} {col_ddl}"
+                        )
+                    )
+            conn.execute(
+                text(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS ix_source_configurations_evidence_id "
+                    "ON source_configurations (evidence_id)"
+                )
+            )
 
 
 def init_db(target_engine: Engine | None = None) -> None:

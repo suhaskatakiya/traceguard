@@ -1,0 +1,8 @@
+198.51.100.20 - - [19/Dec/2026:16:00:05 +0530] "GET / HTTP/1.1" 200 1842 "-" "Mozilla/5.0 (DemoBrowser/1.0)"
+198.51.100.20 - - [19/Dec/2026:16:00:12 +0530] "GET /static/app.css HTTP/1.1" 200 4096 "http://portal.example.test/" "Mozilla/5.0 (DemoBrowser/1.0)"
+192.0.2.50 - - [19/Dec/2026:16:02:15 +0530] "POST /login HTTP/1.1" 401 512
+192.0.2.50 - - [19/Dec/2026:16:02:20 +0530] "POST /login HTTP/1.1" 401 512
+192.0.2.50 - - [19/Dec/2026:16:02:45 +0530] "GET /admin/config HTTP/1.1" 403 289 "-" "curl/8.4.0"
+192.0.2.50 - - [19/Dec/2026:16:03:02 +0530] "GET /backup.zip HTTP/1.1" 404 196 "-" "curl/8.4.0"
+CORRUPTED APACHE LINE NOT IN CLF OR COMBINED FORMAT
+198.51.100.14 - analyst_demo [19/Dec/2026:16:04:10 +0530] "POST /login HTTP/1.1" 200 720 "http://portal.example.test/login" "Mozilla/5.0 (DemoBrowser/1.0)"
