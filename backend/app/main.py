@@ -1,17 +1,21 @@
-"""Minimal FastAPI entry point for TraceGuard (Phase 1)."""
+"""FastAPI entry point for TraceGuard."""
 
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.evidence import router as evidence_router
 from app.api.health import router as health_router
+from app.api.system import router as system_router
 from app.config import ALLOWED_ORIGINS, APP_TITLE, APP_VERSION, ensure_storage_dirs
+from app.database import init_db
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     ensure_storage_dirs()
+    init_db()
     yield
 
 
@@ -31,6 +35,8 @@ app.add_middleware(
 )
 
 app.include_router(health_router)
+app.include_router(system_router)
+app.include_router(evidence_router)
 
 
 @app.get("/", tags=["root"])

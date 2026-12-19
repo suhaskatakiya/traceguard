@@ -25,6 +25,20 @@ ALLOWED_ORIGINS = [
     if origin.strip()
 ]
 
+# Evidence ingestion & integrity configuration
+ALLOWED_EVIDENCE_EXTENSIONS: frozenset[str] = frozenset({".log", ".txt", ".json"})
+MAX_UPLOAD_SIZE_BYTES: int = int(
+    os.getenv("TRACEGUARD_MAX_UPLOAD_SIZE_BYTES", str(20 * 1024 * 1024))
+)
+UPLOAD_CHUNK_SIZE_BYTES: int = 1024 * 1024  # 1 MiB chunks
+SUPPORTED_SOURCE_TYPES: tuple[str, ...] = (
+    "linux_syslog",
+    "apache_access",
+    "firewall",
+    "generic",
+)
+SYSTEM_ACTOR: str = "traceguard-system"
+
 
 def ensure_storage_dirs() -> None:
     """Ensure local storage directories exist without altering existing files."""

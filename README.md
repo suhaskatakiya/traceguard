@@ -6,11 +6,11 @@ TraceGuard is a lightweight Digital Forensics and Incident Response (DFIR) proto
 
 ## Current Status
 
-**Phase 1 — Initialization & Architecture**
-- Modular backend and frontend project layout created.
-- Minimal FastAPI backend with `GET /api/health`.
-- Minimal React + Vite + Tailwind CSS + React Router frontend wired to `/api/health`.
-- Architecture and 2-day development plan documented under `docs/`.
+**Phase 3 — Evidence Collection & SHA-256 Integrity Verification**
+- Chunked multipart upload ingestion in `backend/app/ingestion/collector.py` preserving `.log`, `.txt`, and `.json` files byte-for-byte in `backend/storage/originals/` (20 MiB configurable limit, no overwrites, traversal protection, rollback cleanup).
+- Reusable read-only chunked SHA-256 integrity fingerprinting (`backend/app/integrity/hashing.py`) and verification (`backend/app/integrity/verification.py`) returning `VERIFIED` or `MISMATCH` without overwriting baseline hashes.
+- Evidence API (`backend/app/api/evidence.py`) with upload, paginated listing/filtering, metadata lookup, verification, and chronological chain-of-custody logs (`EVIDENCE_COLLECTED`, `HASH_VERIFIED`, `HASH_MISMATCH`) attributed to `traceguard-system`.
+- Note: SHA-256 digests are integrity fingerprints against the stored baseline, not proof of authenticity or legal admissibility.
 
 See:
 - [docs/architecture.md](docs/architecture.md)
@@ -36,6 +36,9 @@ traceguard/
 │   │   ├── analysis/
 │   │   ├── reporting/
 │   │   ├── config.py
+│   │   ├── database.py
+│   │   ├── models.py
+│   │   ├── schemas.py
 │   │   └── main.py
 │   ├── storage/
 │   │   ├── originals/
@@ -69,6 +72,12 @@ uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 
 Endpoints:
 - Health check: `http://127.0.0.1:8000/api/health`
+- Database status: `http://127.0.0.1:8000/api/system/database-status`
+- Upload evidence: `POST http://127.0.0.1:8000/api/evidence/upload`
+- List evidence: `GET http://127.0.0.1:8000/api/evidence`
+- Evidence metadata: `GET http://127.0.0.1:8000/api/evidence/{evidence_id}`
+- Verify integrity: `POST http://127.0.0.1:8000/api/evidence/{evidence_id}/verify`
+- Custody history: `GET http://127.0.0.1:8000/api/evidence/{evidence_id}/custody`
 - Interactive API docs: `http://127.0.0.1:8000/docs`
 
 Run backend tests:

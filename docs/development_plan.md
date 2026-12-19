@@ -11,13 +11,20 @@ This plan sequences implementation across manageable phases to guarantee a relia
 - Add `.gitignore`, `README.md`, `docs/architecture.md`, and `docs/development_plan.md`.
 - Verify backend tests, backend startup, frontend build, and frontend startup.
 
-## Phase 2 — Database Schema, Evidence Ingestion & Integrity
-- Define SQLAlchemy models and SQLite initialization (`evidence`, `events`, `parsing_gaps`, `clock_offsets`, `correlations`, `triage_runs`).
-- Implement byte-for-byte upload storage in `backend/storage/originals/`.
-- Implement SHA-256 calculation during ingestion and on-demand verification endpoint.
-- Write unit tests for preservation (byte identity) and tamper detection (hash mismatch).
+## Phase 2 — Database Foundation & Backend Data Architecture (Complete)
+- Centralized SQLite + SQLAlchemy 2.x configuration in `backend/app/database.py` with `PRAGMA foreign_keys=ON`, `SessionLocal`, `get_db()`, and idempotent `init_db()`.
+- Defined ORM models in `backend/app/models.py`: `EvidenceRecord`, `NormalizedEvent`, `ParsingGap`, `SourceConfiguration`, `CustodyAction`, `TriageMeasurement`.
+- Defined Pydantic v2 request/response schemas in `backend/app/schemas.py` (excluding `original_file_path` from public responses).
+- Integrated `init_db()` into FastAPI lifespan startup and added `GET /api/system/database-status`.
+- Added isolated temporary-SQLite pytest coverage in `backend/tests/test_database.py`.
 
-## Phase 3 — Log Parsers, UTC Normalization & Clock-Offset Configuration
+## Phase 3 — Evidence Collection & SHA-256 Integrity Verification (Complete)
+- Implemented streaming evidence collector in `backend/app/ingestion/collector.py` with `.log`/`.txt`/`.json` allowlist, 20 MiB configurable limit, empty-file rejection, path-traversal prevention, safe internal filenames, atomic no-overwrite storage, and rollback cleanup.
+- Implemented chunked read-only SHA-256 fingerprinting in `backend/app/integrity/hashing.py` and constant-time baseline verification in `backend/app/integrity/verification.py`.
+- Implemented `backend/app/api/evidence.py` (`POST /upload`, `GET ""`, `GET /{evidence_id}`, `POST /{evidence_id}/verify`, `GET /{evidence_id}/custody`) using neutral actor `traceguard-system` and zero internal path exposure.
+- Added 15+ isolated tests in `backend/tests/test_evidence.py`.
+
+## Phase 4 — Log Parsers, UTC Normalization & Sample Scenarios (Next)
 - Implement regex parsers for:
   - Linux Syslog
   - Apache access logs (Common/Combined format)
@@ -27,7 +34,7 @@ This plan sequences implementation across manageable phases to guarantee a relia
 - Capture malformed/unparsed lines as explicit parsing gaps.
 - Add three synthetic incident scenarios under `backend/sample_logs/scenario_1..3/`.
 
-## Phase 4 — Timeline API, Correlation & Analysis
+## Phase 5 — Timeline API, Correlation & Analysis
 - Expose searchable, filterable chronological timeline API ordered by UTC/adjusted timestamp.
 - Implement transparent cross-source correlation (e.g., shared IP/time window linking firewall, Apache, and Syslog records).
 - Implement parsing-gap summary API.
