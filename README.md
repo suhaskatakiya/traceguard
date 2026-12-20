@@ -2,154 +2,130 @@
 
 **Incident Timeline and Evidence Collection for Small Teams**
 
-TraceGuard is a lightweight Digital Forensics and Incident Response (DFIR) prototype built for a 2-day hackathon. It collects Linux Syslog, Apache access logs, and firewall logs; preserves original evidence byte-for-byte; verifies integrity using SHA-256 hashes; normalizes timestamps to UTC with explicit investigator-configured clock offsets; creates searchable incident timelines; correlates events across sources; reports parsing gaps; compares manual vs. automated triage times; and exports PDF incident reports.
+TraceGuard is a lightweight, local-first Digital Forensics and Incident Response (DFIR) platform built for a 2-day hackathon. It collects Linux Syslog, Apache access logs, and firewall logs; preserves original evidence byte-for-byte; verifies integrity with SHA-256 fingerprints; normalizes timestamps into UTC with explicit investigator-supplied clock offsets; builds searchable incident timelines; correlates events across sources using deterministic rules; tracks parsing and normalization gaps separately; evaluates manual vs. assisted triage tasks; and exports professional ReportLab PDF incident reports aligned with **NIST SP 800-86**.
 
-## Current Status
+## Status
 
-**Phase 11 — End-to-End Integration Testing & Security Hardening (All Phases 1–11 Complete)**
-- Full E2E integration tests across Scenarios 1–3, API security headers & CORS hardening, SQLite `busy_timeout=5000`, atomic `NormalizationGap` cleanup on re-parse, report ID deduplication, PDF stress testing, and measured 2,000-line synthetic benchmarks.
-- See [docs/report_generation.md](docs/report_generation.md) and [docs/security_and_limitations.md](docs/security_and_limitations.md) for details.
+**Phases 1–12 Complete** — Final documentation, proposal PDF (`Proposed-structure-hackathon.pdf`), mentor pseudocode, demo script, and slide outline prepared.
 
-See:
-- [docs/architecture.md](docs/architecture.md)
-- [docs/development_plan.md](docs/development_plan.md)
-- [docs/security_and_limitations.md](docs/security_and_limitations.md)
+- Backend test suite: `105 passed, 0 failed, 1 warning`
+- Frontend production build: passed (`0` warnings)
+- End-to-end synthetic scenarios: `3/3 PASS`
 
-## Tech Stack
+## Features
 
-- **Backend:** Python 3.11+, FastAPI, SQLite, SQLAlchemy, Pydantic, ReportLab, `hashlib`, `datetime`, `zoneinfo` (`tzdata`), `re`
-- **Frontend:** React, Vite, JavaScript, Tailwind CSS, Recharts, React Router
+- **Evidence Preservation & Custody:** `.log`, `.txt`, `.json` upload allowlist (20 MiB cap), filename/traversal/null-byte validation, chunked streaming, atomic no-overwrite writes, and `custody_actions` audit log.
+- **SHA-256 Integrity Verification:** Read-only chunked hashing and constant-time comparison (`VERIFIED`, `MISMATCH`, `MISSING`) without overwriting collection-time baseline hashes.
+- **Multi-Format Log Parsing:** RFC3164/RFC5424 Linux Syslog, Apache Common/Combined, and documented Firewall format with repeat-safe re-parsing and preserved malformed lines (`parsing_gaps`).
+- **UTC Normalization & Clock-Skew Correction:** Python `datetime`/`zoneinfo` (`tzdata`), DST ambiguity/nonexistent checks, and explicit investigator-supplied offsets (`corrected = normalized - offset`).
+- **Unified Timeline & Cross-Source Correlation:** 11 combinable filters, pagination, separate `Unresolved Timestamps` view, and 3 deterministic rules (`shared_source_ip`, `shared_ip_time_proximity`, `event_sequence_observation`).
+- **Synthetic Scenarios:** 3 reproducible scenarios with independent ground-truth validation (`PASS`, `PARTIAL`, `NEEDS REVIEW`).
+- **Gap Analytics & Triage Evaluation:** Separate parsing vs. normalization gap metrics and 3 standardized manual vs. assisted triage tasks (`is_test_data` excluded by default).
+- **PDF Incident Reports:** ReportLab Platypus exports with cover page, wrapped SHA-256 inventory, timeline, correlations disclaimer, separated gaps, human-authored investigator notes, and NIST SP 800-86 reference.
+- **Security Hardening:** Parameterized SQLAlchemy queries, LIKE escaping, strict report ID regex, least-privilege CORS (`GET`, `POST`, `OPTIONS`), defensive HTTP headers (`nosniff`, `DENY`, `no-referrer`, `private, no-store` on `/api/`), and safe JSON 500 error handling.
 
-## Project Structure
+## Architecture Overview
 
 ```text
-traceguard/
-├── backend/
-│   ├── app/
-│   │   ├── api/
-│   │   ├── ingestion/
-│   │   ├── integrity/
-│   │   ├── parsers/
-│   │   ├── normalization/
-│   │   ├── correlation/
-│   │   ├── analysis/
-│   │   ├── reporting/
-│   │   ├── config.py
-│   │   ├── database.py
-│   │   ├── models.py
-│   │   ├── schemas.py
-│   │   └── main.py
-│   ├── storage/
-│   │   ├── originals/
-│   │   └── processed/
-│   ├── sample_logs/
-│   │   ├── scenario_1/
-│   │   ├── scenario_2/
-│   │   └── scenario_3/
-│   ├── tests/
-│   └── requirements.txt
-├── frontend/
-├── docs/
-│   ├── architecture.md
-│   └── development_plan.md
-├── README.md
-└── .gitignore
+React + Vite Frontend (127.0.0.1:5173)
+  └── /api proxy ──► FastAPI Backend (127.0.0.1:8000)
+                        ├── ingestion/integrity (storage/originals/ — immutable)
+                        ├── parsers/normalization (RFC3164/5424, Apache, Firewall)
+                        ├── correlation/analytics/scenarios
+                        ├── reporting/ (ReportLab PDFs → storage/processed/reports/)
+                        └── SQLite + SQLAlchemy 2.x (storage/traceguard.db, 9 tables)
 ```
 
-## Running Locally on Windows PowerShell
+## Technology Stack
 
-### 1. Backend Setup & Start
+- **Backend:** Python 3.11+ (verified on 3.13.5), FastAPI, Uvicorn, SQLite, SQLAlchemy 2.x, Pydantic v2, ReportLab 4.5.1, `hashlib`, `hmac`, `re`, `datetime`, `zoneinfo` (`tzdata`)
+- **Frontend:** React 18, Vite 6, JavaScript, Tailwind CSS, Recharts 2, React Router 6
+- **Testing:** `pytest` (isolated temporary SQLite DBs and storage directories)
+
+## Prerequisites (Windows)
+
+- Python 3.11+
+- Node.js 18+ and `npm`
+- Git
+
+## Installation Instructions (Windows PowerShell)
+
+Run from the project root (`D:\application_development\aws project\traceguard`):
 
 ```powershell
+# 1. Create Python virtual environment and install backend dependencies
 cd backend
 python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-pip install -r requirements.txt
-uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+cd ..
+
+# 2. Install frontend dependencies
+npm --prefix frontend install
 ```
 
-Endpoints:
-- Health check: `http://127.0.0.1:8000/api/health`
-- Database status: `http://127.0.0.1:8000/api/system/database-status`
-- Upload evidence: `POST http://127.0.0.1:8000/api/evidence/upload`
-- List evidence: `GET http://127.0.0.1:8000/api/evidence`
-- Evidence metadata: `GET http://127.0.0.1:8000/api/evidence/{evidence_id}`
-- Verify integrity: `POST http://127.0.0.1:8000/api/evidence/{evidence_id}/verify`
-- Custody history: `GET http://127.0.0.1:8000/api/evidence/{evidence_id}/custody`
-- Parse evidence: `POST http://127.0.0.1:8000/api/parsing/{evidence_id}/parse`
-- Parsed events: `GET http://127.0.0.1:8000/api/parsing/{evidence_id}/events`
-- Parsing gaps: `GET http://127.0.0.1:8000/api/parsing/{evidence_id}/gaps`
-- Configure normalization: `POST http://127.0.0.1:8000/api/normalization/{evidence_id}/configure`
-- Normalize timestamps: `POST http://127.0.0.1:8000/api/normalization/{evidence_id}/normalize`
-- Normalization status: `GET http://127.0.0.1:8000/api/normalization/{evidence_id}/status`
-- Normalized events: `GET http://127.0.0.1:8000/api/normalization/{evidence_id}/events`
-- Unified timeline: `GET http://127.0.0.1:8000/api/timeline`
-- Timeline summary: `GET http://127.0.0.1:8000/api/timeline/summary`
-- Unresolved events: `GET http://127.0.0.1:8000/api/timeline/unresolved`
-- Cross-source correlation: `GET http://127.0.0.1:8000/api/correlation`
-- Correlation detail: `GET http://127.0.0.1:8000/api/correlation/{correlation_id}`
-- Scenario catalogue: `GET http://127.0.0.1:8000/api/scenarios`
-- Scenario detail: `GET http://127.0.0.1:8000/api/scenarios/{scenario_id}`
-- Prepare scenario run: `POST http://127.0.0.1:8000/api/scenarios/{scenario_id}/prepare`
-- Scenario runs: `GET http://127.0.0.1:8000/api/scenarios/runs`
-- Run metadata: `GET http://127.0.0.1:8000/api/scenarios/runs/{run_id}`
-- Run validation results: `GET http://127.0.0.1:8000/api/scenarios/runs/{run_id}/results`
-- Gap analytics: `GET http://127.0.0.1:8000/api/analytics/gaps/summary` | `/by-source` | `/by-category` | `/details`
-- Triage tasks & measurements: `GET http://127.0.0.1:8000/api/analytics/triage/tasks` | `GET/POST /api/analytics/triage/measurements`
-- Triage comparisons: `GET http://127.0.0.1:8000/api/analytics/triage/comparison` | `/comparison/{task_id}`
-- Interactive API docs: `http://127.0.0.1:8000/docs`
+## Running TraceGuard
 
-### Example Parsing Request & Response
-
+### Backend Startup Command
 ```powershell
-# Upload and parse a synthetic Linux Syslog sample
-$up = curl.exe -s -X POST "http://127.0.0.1:8000/api/evidence/upload" `
-  -F "file=@sample_logs/scenario_1/linux_auth.log" `
-  -F "source_type=linux_syslog" | ConvertFrom-Json
-Invoke-RestMethod -Method Post "http://127.0.0.1:8000/api/parsing/$($up.evidence_id)/parse"
+backend\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --app-dir backend
 ```
 
-```json
-{
-  "evidence_id": "EV-20261219084500-ABCDEF123456",
-  "source_type": "linux_syslog",
-  "parser_name": "linux_syslog_parser",
-  "status": "COMPLETED_WITH_GAPS",
-  "total_lines": 9,
-  "blank_lines_skipped": 0,
-  "parsed_events_count": 8,
-  "parsing_gaps_count": 1,
-  "reprocessed": false,
-  "encoding_used": "utf-8",
-  "repeated_paths": null
-}
-```
-
-Run backend tests:
-
+### Frontend Startup Command (separate terminal)
 ```powershell
-cd backend
-.\.venv\Scripts\python.exe -m pytest
+npm --prefix frontend run dev -- --host 127.0.0.1 --port 5173 --strictPort
 ```
 
-### 2. Frontend Setup & Start
-
-Open a second PowerShell terminal:
-
+### Test & Build Commands
 ```powershell
-cd frontend
-npm install
-npm run dev
+# Run full backend pytest suite
+backend\.venv\Scripts\python.exe -m pytest backend\tests -v
+
+# Build frontend for production
+npm --prefix frontend run build
 ```
 
-Frontend URL: `http://localhost:5173` (proxies `/api` requests to `http://127.0.0.1:8000`).
+## Application URLs
 
-## Engineering Principles
+- **Dashboard UI:** `http://127.0.0.1:5173/dashboard`
+- **Evidence Management:** `http://127.0.0.1:5173/evidence`
+- **Unified Timeline & Correlations:** `http://127.0.0.1:5173/timeline`
+- **Synthetic Scenarios:** `http://127.0.0.1:5173/scenarios`
+- **Parsing-Gap Analytics:** `http://127.0.0.1:5173/analytics`
+- **Triage Evaluation:** `http://127.0.0.1:5173/analytics/triage`
+- **PDF Reports:** `http://127.0.0.1:5173/reports`
+- **Backend Health:** `http://127.0.0.1:8000/api/health`
+- **Interactive OpenAPI Docs:** `http://127.0.0.1:8000/docs`
 
-- Original uploaded files are stored byte-for-byte in `backend/storage/originals/` and never modified.
-- Original timestamps and raw log records are always preserved alongside UTC normalized timestamps.
-- Clock-offset correction is strictly explicit and investigator-supplied (no automatic skew guessing).
-- Every normalized event retains its `evidence_id` and source line location.
-- Malformed and unparsed lines are preserved for gap analysis rather than silently dropped.
-- No paid APIs, external AI services, live endpoint takeover, malware removal, or forensic certification claims.
+## Synthetic Incident Scenarios
+
+All scenario datasets under `backend/app/scenarios/fixtures/` use 100% synthetic logs and RFC 5737 / RFC 1918 IP addresses:
+
+1. **`scenario_1` — SSH Brute-Force and Suspicious Login:** `s1_linux_auth.log` + `s1_firewall.log` (`Asia/Kolkata`, `+120s` firewall offset, 1 deliberate malformed line).
+2. **`scenario_2` — Web Application Attack Indicators:** `s2_apache_access.log` (embedded `+0530`) + `s2_firewall.log` (`Asia/Kolkata`, 1 deliberate malformed line).
+3. **`scenario_3` — Suspicious Network Activity:** `s3_firewall.log` (`Europe/Berlin`, `+60s`), `s3_apache_access.log` (UTC), and `s3_linux_auth.log` (`Asia/Kolkata`, 1 deliberate malformed line).
+
+## Documentation Links
+
+- [Proposed-structure-hackathon.pdf](Proposed-structure-hackathon.pdf) — Hackathon Proposal & System Structure PDF
+- [docs/FINAL_PROJECT_DOCUMENTATION.md](docs/FINAL_PROJECT_DOCUMENTATION.md) — Complete technical documentation
+- [docs/MENTOR_PSEUDOCODE.md](docs/MENTOR_PSEUDOCODE.md) — End-to-end language-independent pseudocode
+- [docs/FINAL_DEMO_SCRIPT.md](docs/FINAL_DEMO_SCRIPT.md) — 5–7 minute live demo script
+- [docs/PRESENTATION_SLIDE_OUTLINE.md](docs/PRESENTATION_SLIDE_OUTLINE.md) — 10-slide presentation outline
+- [docs/architecture.md](docs/architecture.md) — Detailed architecture reference
+- [docs/development_plan.md](docs/development_plan.md) — Phase-by-phase plan
+- [docs/scenario_guide.md](docs/scenario_guide.md) — Synthetic scenario details & validation rules
+- [docs/evaluation_methodology.md](docs/evaluation_methodology.md) — Gap analytics & triage evaluation methodology
+- [docs/report_generation.md](docs/report_generation.md) — ReportLab PDF generation guide
+- [docs/security_and_limitations.md](docs/security_and_limitations.md) — Security controls, benchmarks & limitations
+
+## Limitations and Security Notice
+
+TraceGuard is a **local-first prototype** intended for loopback (`127.0.0.1`) investigation and hackathon demonstration:
+
+- **No authentication or multi-user authorization:** Do not expose directly to untrusted networks or the public internet.
+- **Local SQLite storage:** Not designed for distributed or high-concurrency deployments.
+- **No live endpoint monitoring, takeover, or malware removal.**
+- **No automatic clock-skew discovery:** Clock offsets are strictly investigator-supplied assumptions.
+- **SHA-256 is an integrity fingerprint, not proof of authenticity or legal admissibility.**
+- **Correlations are rule-based observations, not confirmed attack verdicts or forensic certification.**
+- **Synthetic scenario data is not real-world incident evidence.**
